@@ -1,16 +1,7 @@
-# mission_expand_epic_v3.py
-import os
-import json
 import re
-from openai import OpenAI
-from dotenv import load_dotenv
-
-load_dotenv()
-
-MODEL = os.environ.get("MODEL")
-ROOT_DIRECTORY = os.environ.get("ROOT_DIRECTORY", "default_folder")
-TEMPERATURE = 0.85
-MAX_TOKENS = 12000
+import OpenApiUtils
+from utils import *
+from config import *
 
 SYSTEM_PROMPT = (
     "Jesteś mistrzem gry RPG i pisarzem fantasy. Twoim zadaniem jest rozbudować każdą misję "
@@ -19,12 +10,6 @@ SYSTEM_PROMPT = (
     "Cele i nagrody pozostają, ale możesz je epicko ubarwić. Zwróć wyłącznie poprawny JSON "
     "w formacie {\"missions\": [ ... ]}."
 )
-
-def make_client():
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("❌ Nie znaleziono OPENAI_API_KEY w zmiennych środowiskowych!")
-    return OpenAI(api_key=api_key)
 
 def clean_filename(text: str) -> str:
     text = re.sub(r"[^\w\s-]", "", text, flags=re.UNICODE)
@@ -42,7 +27,7 @@ def safe_load_json(raw_text):
         print(raw_text[:1000])
         return None
 
-def expand_mission(client, world_json, npc_list, player_json, mission):
+def expand_mission(world_json, npc_list, player_json, mission):
     npc_names = [f"{npc['name']} {npc['surname']}" for npc in npc_list]
     prompt = (
         f"Świat gry:\n{json.dumps(world_json, ensure_ascii=False)}\n\n"
@@ -52,24 +37,13 @@ def expand_mission(client, world_json, npc_list, player_json, mission):
         f"Każda linia dialogu min. 5 zdań. Zachowaj cele i nagrody, "
         f"rozbuduj opis fabularny i dialogi:\n"
         f"{json.dumps(mission, ensure_ascii=False)}\n\n"
-        "⚠️ Zwróć wyłącznie poprawny JSON w formacie {\"missions\": [ ... ]}."
+        "Zwróć wyłącznie poprawny JSON w formacie {\"missions\": [ ... ]}."
     )
 
-    response = client.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt}
-        ],
-        temperature=TEMPERATURE,
-        max_tokens=MAX_TOKENS
-    )
-
-    raw = response.choices[0].message.content
+    raw = OpenApiUtils.ask_model(system_prompt=SYSTEM_PROMPT, prompt=prompt, temperature=EPIC_TEMPERATURE, max_tokens=EPIC_NPC_TOKENS, label="epic-generator")
     missions_expanded = safe_load_json(raw)
     if missions_expanded is None:
         return None
-    # Zawsze zwracaj listę misji
     return missions_expanded.get("missions", [])
 
 
@@ -77,7 +51,6 @@ def save_mission(mission, folder=None):
     if folder is None:
         folder = os.path.join(ROOT_DIRECTORY, "missions_epic")
 
-    # Tworzymy folder, jeśli nie istnieje
     os.makedirs(folder, exist_ok=True)
 
     mid = mission.get("id", "X")
@@ -90,38 +63,14 @@ def save_mission(mission, folder=None):
     print(f"💾 Zapisano {filename}")
 
 def main():
-    client = make_client()
-
     # Wczytaj świat
-    world_files = [f for f in os.listdir(f"{ROOT_DIRECTORY}/world") if f.endswith(".json")]
-    if not world_files:
-        print("❌ Brak plików świata w /world")
-        return
-    latest_world_file = os.path.join(f"{ROOT_DIRECTORY}/world", sorted(world_files)[-1])
-    with open(latest_world_file, "r", encoding="utf-8") as f:
-        world_json = json.load(f)
-
+    world_json =load_world()
     # Wczytaj NPC
-    npc_list = []
-    for nf in [f for f in os.listdir(f"{ROOT_DIRECTORY}/npcs") if f.endswith(".json") and f != "relations.json"]:
-        with open(os.path.join(f"{ROOT_DIRECTORY}/npcs", nf), "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if isinstance(data, dict):
-                npc_list.append(data)
-
+    npc_list = load_npcs()
     # Wczytaj bohatera
-    latest_player_file = sorted([f for f in os.listdir(f"{ROOT_DIRECTORY}/player") if f.endswith(".json")])[-1]
-    with open(os.path.join(f"{ROOT_DIRECTORY}/player", latest_player_file), "r", encoding="utf-8") as f:
-        player_json = json.load(f)
-
+    player_json = load_hero()
     # Wczytaj misje
-    mission_list = []
-    for mf in os.listdir(f"{ROOT_DIRECTORY}/missions"):
-        if mf.endswith(".json"):
-            with open(os.path.join(f"{ROOT_DIRECTORY}/missions", mf), "r", encoding="utf-8") as f:
-                data = json.load(f)
-                mission_list.append(data)
-
+    mission_list = load_missions()
     # Sortowanie po ID misji
     mission_list.sort(key=lambda x: x.get("id", 0))
 
@@ -129,10 +78,10 @@ def main():
 
     for mission in mission_list:
         print(f"🔹 Rozwijam misję: {mission.get('title', mission.get('id'))}")
-        expanded = expand_mission(client, world_json, npc_list, player_json, mission)
+        expanded = expand_mission(world_json, npc_list, player_json, mission)
         if expanded:
             for m in expanded:
-                save_mission(m)  # zapis po każdej misji
+                save_mission(m)
                 all_expanded_missions.append(m)
 
     if all_expanded_missions:

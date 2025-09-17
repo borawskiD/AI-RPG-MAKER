@@ -1,9 +1,9 @@
-import os
-import json
 import networkx as nx
 import matplotlib.pyplot as plt
 
-ROOT_DIRECTORY = os.environ.get("ROOT_DIRECTORY", "default_folder")
+from utils import *
+from config import *
+
 RELATIONS_FILE = os.path.join(ROOT_DIRECTORY, "npcs", "relations.json")
 GRAPH_OUTPUT_FILE = os.path.join(ROOT_DIRECTORY, "npc_relations_graph.png")
 
@@ -28,7 +28,6 @@ def load_relations():
         return json.load(f)
 
 def visualize(relations):
-    # Tworzenie folderu, jeśli nie istnieje
     os.makedirs(ROOT_DIRECTORY, exist_ok=True)
 
     G = nx.DiGraph()
@@ -64,9 +63,8 @@ def visualize(relations):
     plt.axis("off")
     plt.tight_layout()
 
-    # Zapis grafu do pliku
     plt.savefig(GRAPH_OUTPUT_FILE, dpi=300)
-    print(f"💾 Graf zapisany jako {GRAPH_OUTPUT_FILE}")
+    print(f"Graf zapisany jako {GRAPH_OUTPUT_FILE}")
     plt.show()
 
 def main():

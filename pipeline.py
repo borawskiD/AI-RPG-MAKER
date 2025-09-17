@@ -3,9 +3,9 @@ import time
 import logging
 import sys
 import os
-from datetime import datetime
 
-# Konfiguracja logów
+from config import log_config_vars
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -14,18 +14,6 @@ logging.basicConfig(
         logging.StreamHandler(sys.stdout)
     ]
 )
-
-# Zmienne środowiskowe
-MODEL = "gpt-4o-mini"
-CURRENT_TIME = datetime.now().strftime("%Y-%m-%d_%H-%M")
-ROOT_DIRECTORY = os.path.join(os.getcwd(), "data", MODEL, CURRENT_TIME)
-os.makedirs(ROOT_DIRECTORY, exist_ok=True)
-# Ustawienie env dla subprocessów
-os.environ["MODEL"] = MODEL
-os.environ["ROOT_DIRECTORY"] = ROOT_DIRECTORY
-
-logging.info(f"Ustawiono MODEL={MODEL}")
-logging.info(f"Ustawiono ROOT_DIRECTORY={ROOT_DIRECTORY}")
 
 # Lista plików do uruchomienia w kolejności
 scripts = [
@@ -64,7 +52,9 @@ def run_script(script_name):
         logging.exception(f"❌ Wystąpił wyjątek przy uruchamianiu {script_name} po {elapsed:.2f}s: {e}")
         return False
 
+
 def main():
+    log_config_vars()
     total_start = time.time()
     for script in scripts:
         success = run_script(script)
